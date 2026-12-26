@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0f3d2b">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icona-192.png"><link rel="apple-touch-icon" href="icona-192.png">
+<title>Albero di famiglia</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 100%,#1d6547,#0f3d2b 70%);color:#eef3ef;font:17px/1.5 system-ui,sans-serif}
+main{width:min(100% - 40px,24rem);padding:28px 0;text-align:center}img{width:88px;height:88px;border-radius:20px}
+h1{font-size:1.5rem;margin:14px 0 6px}p{margin:0 0 16px;color:#c5d6cc}
+input[type=password],input[type=text]{width:100%;font:inherit;padding:13px 14px;border-radius:10px;border:1px solid #4d7a64;background:#0b2e21;color:#fff;text-align:center}
+button{width:100%;font:inherit;font-weight:700;padding:13px;border-radius:10px;border:0;background:#f0c96b;color:#1c2a24;margin-top:12px;min-height:48px;cursor:pointer}
+button[disabled]{opacity:.6}label{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:12px;font-size:.95rem;color:#c5d6cc}
+#msg{min-height:1.5em;margin-top:12px;color:#ffd0c8;font-weight:600}
+</style></head><body><main>
+<img src="icona-192.png" alt=""><h1>Albero di famiglia</h1>
+<p id="lead">Pagina privata. Inserisci la password per aprire.</p>
+<form id="f"><input id="pw" type="password" autocomplete="current-password" aria-label="Password" required>
+<label><input type="checkbox" id="s"> Mostra la password</label>
+<button id="go">Apri</button><p id="msg" role="alert"></p></form>
+</main>
+<script>
+const $=i=>document.getElementById(i),te=new TextEncoder();
+const b64d=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open('albero',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const put=async(k,v)=>{const d=await idb();return new Promise((ok,no)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,k);t.oncomplete=ok;t.onerror=()=>no(t.error)})};
+const get=async k=>{const d=await idb();return new Promise((ok,no)=>{const r=d.transaction('k').objectStore('k').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})};
+const del=async k=>{const d=await idb();return new Promise(ok=>{const t=d.transaction('k','readwrite');t.objectStore('k').delete(k);t.oncomplete=ok})};
+$('s').onchange=e=>{$('pw').type=e.target.checked?'text':'password'};
+async function ready(){if(!('serviceWorker' in navigator)||!crypto.subtle)throw new Error('nosw');await navigator.serviceWorker.register('sw.js');const r=await navigator.serviceWorker.ready;
+  if(!navigator.serviceWorker.controller)await new Promise(ok=>{navigator.serviceWorker.addEventListener('controllerchange',ok,{once:true});setTimeout(ok,3000)});return r}
+async function open(){await ready();location.replace('app/')}
+async function unlock(pw){
+  const c=await (await fetch('dati/chiave.json',{cache:'no-store'})).json();
+  const k=await crypto.subtle.importKey('raw',te.encode(pw.normalize('NFKC')),'PBKDF2',false,['deriveBits']);
+  const seed=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode(c.salt),iterations:c.iter},k,256));
+  const p8=new Uint8Array([0x30,0x2e,0x02,0x01,0x00,0x30,0x05,0x06,0x03,0x2b,0x65,0x6e,0x04,0x22,0x04,0x20,...seed]);
+  const sk=await crypto.subtle.importKey('pkcs8',p8,{name:'X25519'},false,['deriveBits']);
+  const eph=b64d(c.eph),ep=await crypto.subtle.importKey('raw',eph,{name:'X25519'},false,[]);
+  const sh=await crypto.subtle.deriveBits({name:'X25519',public:ep},sk,256);
+  const hk=await crypto.subtle.importKey('raw',sh,'HKDF',false,['deriveKey']);
+  const kek=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:eph,info:te.encode('albero-amico-kek')},hk,{name:'AES-GCM',length:256},false,['decrypt']);
+  const K=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(c.n)},kek,b64d(c.w)));
+  await put('ck',await crypto.subtle.importKey('raw',K.slice(0,32),'AES-GCM',false,['decrypt']));K.fill(0);
+}
+$('f').onsubmit=async e=>{e.preventDefault();$('msg').textContent='';$('go').disabled=true;$('go').textContent='Un momento…';
+  try{await unlock($('pw').value);$('pw').value='';await open()}
+  catch(err){$('msg').textContent=err.message=='nosw'?'Questo browser non è adatto: apri la pagina con Chrome aggiornato.':(err.name=='OperationError'?'Password non corretta.':'Non riesco ad aprire: controlla la connessione e riprova.');$('go').disabled=false;$('go').textContent='Apri'}};
+(async()=>{try{if(new URLSearchParams(location.search).has('blocca')){await del('ck');history.replaceState(null,'','./');$('lead').textContent='Albero bloccato su questo dispositivo. Inserisci la password per riaprirlo.';await ready();return}
+  if(await get('ck'))await open();else await ready()}catch(e){if(e.message=='nosw')$('msg').textContent='Questo browser non è adatto: apri la pagina con Chrome aggiornato.'}})();
+</script></body></html>
