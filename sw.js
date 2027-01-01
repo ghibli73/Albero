@@ -1,5 +1,5 @@
 // Albero di famiglia: serve i file cifrati dopo averli aperti con la chiave salvata sul dispositivo.
-const VER='3ac1f7d02e',SHELL='guscio-'+VER,DATA='dati-1';
+const VER='c0f010922d',SHELL='guscio-'+VER,DATA='dati-1';
 const TYPES={html:'text/html; charset=utf-8',json:'application/json',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',pdf:'application/pdf',css:'text/css',js:'text/javascript',svg:'image/svg+xml',webp:'image/webp'};
 self.addEventListener('install',e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(['./','manifest.webmanifest','icona-192.png','icona-512.png'])).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('guscio-')&&x!=SHELL).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
