@@ -42,7 +42,7 @@ async function unlock(pw){
     const sh=await crypto.subtle.deriveBits({name:'X25519',public:ep},sk,256);
     const hk=await crypto.subtle.importKey('raw',sh,'HKDF',false,['deriveKey']);
     const kek=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:eph,info:te.encode('albero-amico-kek')},hk,{name:'AES-GCM',length:256},false,['decrypt']);
-    K=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(x.n)},kek,b64d(x.w)));break}catch(e){ult=e}}
+    K=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(x.n)},kek,b64d(x.w)));try{if(x.c!==undefined)localStorage.setItem('albero-centro',String(x.c));else localStorage.removeItem('albero-centro')}catch(e){}break}catch(e){ult=e}}
   if(!K)throw ult;
   await put('ck',await crypto.subtle.importKey('raw',K.slice(0,32),'AES-GCM',false,['decrypt']));K.fill(0);
 }
