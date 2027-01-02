@@ -36,11 +36,14 @@ async function unlock(pw){
   const seed=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:te.encode(c.salt),iterations:c.iter},k,256));
   const p8=new Uint8Array([0x30,0x2e,0x02,0x01,0x00,0x30,0x05,0x06,0x03,0x2b,0x65,0x6e,0x04,0x22,0x04,0x20,...seed]);
   const sk=await crypto.subtle.importKey('pkcs8',p8,{name:'X25519'},false,['deriveBits']);
-  const eph=b64d(c.eph),ep=await crypto.subtle.importKey('raw',eph,{name:'X25519'},false,[]);
-  const sh=await crypto.subtle.deriveBits({name:'X25519',public:ep},sk,256);
-  const hk=await crypto.subtle.importKey('raw',sh,'HKDF',false,['deriveKey']);
-  const kek=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:eph,info:te.encode('albero-amico-kek')},hk,{name:'AES-GCM',length:256},false,['decrypt']);
-  const K=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(c.n)},kek,b64d(c.w)));
+  let K=null,ult=null;
+  for(const x of [c,...(c.altri||[])]){try{
+    const eph=b64d(x.eph),ep=await crypto.subtle.importKey('raw',eph,{name:'X25519'},false,[]);
+    const sh=await crypto.subtle.deriveBits({name:'X25519',public:ep},sk,256);
+    const hk=await crypto.subtle.importKey('raw',sh,'HKDF',false,['deriveKey']);
+    const kek=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:eph,info:te.encode('albero-amico-kek')},hk,{name:'AES-GCM',length:256},false,['decrypt']);
+    K=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(x.n)},kek,b64d(x.w)));break}catch(e){ult=e}}
+  if(!K)throw ult;
   await put('ck',await crypto.subtle.importKey('raw',K.slice(0,32),'AES-GCM',false,['decrypt']));K.fill(0);
 }
 $('f').onsubmit=async e=>{e.preventDefault();$('msg').textContent='';$('go').disabled=true;$('go').textContent='Un momento…';
